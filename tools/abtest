@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Blind A/B test: old speaker sound vs the tuned EQ (27 Nov 2026). Play music yourself, then run: abtest
+Each round, X and Y are randomly the old or the new sound, loudness-matched. Press x / y to switch (as often as you like),
+then 1 = X sounds better, 2 = Y sounds better, 0 = can't tell. Results revealed at the end. The tuned EQ stays on after."""
+import json, math, random, subprocess, sys, termios, tty, os
+os.environ.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
+TUNED = {2: (220, 1.4, -1.0), 3: (1000, 2.0, -2.5), 4: (2900, 1.4, -7.5), 5: (5200, 2.0, -4.0)}
+def node():
+    for o in json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True).stdout):
+        if o.get("info", {}).get("props", {}).get("node.name") == "audio_effect.t2-161-speakers" and o["info"].get("params", {}).get("Props"):
+            return str(o["id"])
+def peq(f, fc, q, g, sr=48000):                       # RBJ peaking EQ magnitude in dB at f
+    A = 10 ** (g / 40); w = 2 * math.pi * fc / sr; al = math.sin(w) / (2 * q); z = complex(math.cos(2*math.pi*f/sr), -math.sin(2*math.pi*f/sr))
+    b = [1 + al*A, -2*math.cos(w), 1 - al*A]; a = [1 + al/A, -2*math.cos(w), 1 - al/A]
+    return 20 * math.log10(abs((b[0] + b[1]*z + b[2]*z*z) / (a[0] + a[1]*z + a[2]*z*z)))
+def aw(f):                                            # A-weighting (dB)
+    r = 12194**2 * f**4 / ((f*f + 20.6**2) * math.sqrt((f*f + 107.7**2) * (f*f + 737.9**2)) * (f*f + 12194**2)); return 20*math.log10(r) + 2.0
+fs = [20 * 2 ** (i / 12) for i in range(120) if 20 * 2 ** (i / 12) < 20000]
+def loud(eq):                                         # pink-noise, A-weighted level change of an EQ set
+    p0 = sum(10 ** (aw(f) / 10) / f * f for f in fs); p1 = sum(10 ** ((aw(f) + sum(peq(f, *v) for v in eq.values())) / 10) for f in fs)
+    return 10 * math.log10(p1 / p0)
+MATCH = round(loud(TUNED), 2)                         # old sound is turned down by this much so neither is "louder"
+def setp(tuned):
+    P = []
+    for s in "LR":
+        for k in (2, 3, 4, 5):
+            f, q, g = TUNED[k]; P += [f'"eq{s}{k}:Freq"', str(f), f'"eq{s}{k}:Q"', str(q), f'"eq{s}{k}:Gain"', str(g if tuned else 0.0)]
+        P += [f'"eq{s}1:Freq"', "1000", f'"eq{s}1:Q"', "0.1", f'"eq{s}1:Gain"', "0.0" if tuned else str(MATCH)]
+    subprocess.run(["pw-cli", "set-param", NODE, "Props", "{ params = [ " + " ".join(P) + " ] }"], capture_output=True)
+def key():
+    fd = sys.stdin.fileno(); old = termios.tcgetattr(fd)
+    try: tty.setraw(fd); return sys.stdin.read(1).lower()
+    finally: termios.tcsetattr(fd, termios.TCSADRAIN, old)
+NODE = node(); ROUNDS = 8; res = []
+print(f"Blind test, {ROUNDS} rounds. Keep music playing. Loudness matched ({MATCH:+.2f} dB).")
+print("x / y = listen to X or Y (switch as often as you like) · 1 = X better · 2 = Y better · 0 = can't tell · q = quit\n")
+try:
+    for r in range(1, ROUNDS + 1):
+        x_is_new = random.random() < 0.5; cur = "x"; setp(x_is_new)
+        print(f"Round {r}: now hearing X ", end="", flush=True)
+        while True:
+            k = key()
+            if k in "xy": cur = k; setp(x_is_new if k == "x" else not x_is_new); print(k.upper(), end=" ", flush=True)
+            elif k in "120":
+                pick_new = None if k == "0" else ((k == "1") == x_is_new); res.append(pick_new)
+                print(f"-> {'X' if k=='1' else 'Y' if k=='2' else 'no difference'}"); break
+            elif k in "q\x03": raise KeyboardInterrupt
+except KeyboardInterrupt:
+    print("\nstopped")
+finally:
+    setp(True)
+n = len(res); new = sum(1 for v in res if v is True); old = sum(1 for v in res if v is False); same = n - new - old
+print(f"\nResult: you picked the NEW tuned sound {new}×, the OLD sound {old}×, no difference {same}× (of {n}).")
+if n: print("New sound wins." if new > old + 1 else "Old sound wins - tell Claude what you heard." if old > new + 1 else "Too close to call - the change is subtle.")
+print("The tuned sound is on now.")

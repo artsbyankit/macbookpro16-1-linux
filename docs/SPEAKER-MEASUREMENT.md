@@ -29,3 +29,8 @@ Better than a phone: the Mac records directly, so you can measure → adjust →
 **Result on the test machine** (≈45 s of sound per round, 4 rounds): 2.5–3.15 kHz +8 dB → +2–3; 5 kHz +6.7 → +2.9;
 spread 200 Hz–10 kHz 3.6 → 2.2 dB. EQ: 220 Hz −1 dB Q1.4 · 1 kHz −2.5 dB Q2 · 2.9 kHz −7.5 dB Q1.4 · 5.2 kHz −4 dB Q2.
 These are **this unit + this mic**; measure your own.
+
+**Judge it blind:** `tools/abtest` (run in a terminal while music plays). Each of 8 rounds randomly assigns the old and the
+tuned sound to X/Y, **loudness-matched** (A-weighted pink-noise estimate of the EQ's level change - the tuned set is ~3 dB
+quieter, and louder always "sounds better"). Press x/y to switch instantly, 1/2/0 to vote; results revealed at the end.
+Edit `TUNED` in the script to your own EQ values.
