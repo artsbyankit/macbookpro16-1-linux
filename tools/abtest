@@ -4,7 +4,10 @@ Each round, X and Y are randomly the old or the new sound, loudness-matched. Pre
 then 1 = X sounds better, 2 = Y sounds better, 0 = can't tell. Results revealed at the end. The tuned EQ stays on after."""
 import json, math, random, subprocess, sys, termios, tty, os
 os.environ.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
-TUNED = {2: (220, 1.4, -1.0), 3: (1000, 2.0, -2.5), 4: (2900, 1.4, -7.5), 5: (5200, 2.0, -4.0)}
+# Your EQ to test, per graph slot eqL<n>/eqR<n>: {slot: (Hz, Q, gain dB)}, e.g. {4: (3000, 1.4, -6.0)}. Slot 1 is used for
+# loudness matching. Fill this in from your own measurement (docs/SPEAKER-MEASUREMENT.md).
+TUNED = {}
+if not TUNED: raise SystemExit("abtest: put your EQ values in TUNED at the top of this script first.")
 def node():
     for o in json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True).stdout):
         if o.get("info", {}).get("props", {}).get("node.name") == "audio_effect.t2-161-speakers" and o["info"].get("params", {}).get("Props"):
