@@ -260,3 +260,27 @@ RAM. Nothing is logged while Linux runs.
 **Fix.** Kernel parameter `mce=nobootlog` (don't print machine checks left over from before boot). Real errors at runtime
 are still reported. Added with the t2linux-recommended `intel_iommu=on iommu=pt pm_async=off` via
 `/etc/limine-entry-tool.d/20-t2linux.conf`.
+
+---
+
+## 15. Daily-stability audit (4 independent read-only audits, 27 Nov 2026)
+
+Boot/storage, power/thermal, graphics/video, audio/network/desktop were audited separately; findings and fixes:
+
+| Finding | Why it mattered | Fix |
+|---|---|---|
+| "Weekly" updater ran **every boot** | RTC resets (no battery) → timer stamps look "in the future" → `Persistent=true` catches up each boot; a power cut mid-`pacman -Syu` damages packages | Updater keeps its own stamp (`/var/lib/auto-update/last-ok`), exits if < 6 days |
+| Boot clock started at the systemd build date | wrong log times, timers confused | `clock-save.timer` touches `/var/lib/systemd/timesync/clock` every minute once NTP synced → next boot starts at the last saved minute (`files/units/clock-save.*`). Other maintenance timers (fstrim, man-db, plocate…) still run once per boot - harmless |
+| **Radeon 50 W (cap not adjustable) + CPU 40 W + ~15 W rest > 91.5 W charger** | brown-out when a heavy app uses the Radeon | `mbp-powerguard`: while the Radeon draws > 12 W the CPU cap drops to 22/28 W; back to 30/40 W after 10 s below 8 W |
+| Fan service had no fail-safe | if it crashed 5× in 10 s the fans would stay at the last speed | `StartLimitIntervalSec=0`, `ExecStopPost` sets fans to max |
+| Fans jumped on 1-s bursts; SSD (+20 °C offset) kept them at 25 % | noise | temperature smoothing, step down 5 % / 3 s, SSD offset +10 °C |
+| Battery reads 0 % "Critical/Dead" | an AC-detect glitch could trigger UPower's critical action | `CriticalPowerAction=Ignore` (+ `AllowRiskyCriticalPowerAction=true`), KDE `BatteryCriticalAction=0` |
+| Panel blank ~10 s at boot | i915 loaded late | `MODULES=(i915)` in mkinitcpio (CachyOS: rebuild with `limine-mkinitcpio`) |
+| Render nodes swap order between boots | Brave/mpv/Firefox could decode on the Radeon | point them at `/dev/dri/by-path/pci-0000:00:02.0-render` (Brave `--render-node-override`, mpv `vaapi-device`, Firefox `MOZ_DRM_DEVICE` in `~/.config/environment.d`) |
+| mpv had no config | software decoding | `~/.config/mpv/mpv.conf` `hwdec=vaapi` |
+| NetworkManager auto profile for the internal T2 link; two mDNS stacks (avahi + resolved), LLMNR spam in UFW log | noise | `no-auto-default=t2_ncm` (t2linux wiki), resolved `MulticastDNS=no LLMNR=no` |
+| `apple-bce` in modules-load (renamed) | boot error | `t2bce_vhci` |
+| KDE Wallet popup with autologin | can't auto-unlock | wallet disabled; Brave `--password-store=basic` |
+| GPU setup could break on a kernel update | gmux/i915/amdgpu live in the kernel | `IgnorePkg = linux-cachyos linux-cachyos-headers linux-firmware linux-firmware-*` (update deliberately, then test); LTS kernel and Mesa keep updating. Pacman hook `files/95-mbp-igpu-entries.hook` re-syncs the EFI-stub entries after kernel/Limine updates |
+
+**Left as is (explained):** Radeon can't runtime-suspend (Apple firmware gives no ATPX/_PR3; ~3 W idle); amdgpu EDID errors on its disconnected eDP (panel muxed to Intel); `Failed to find VBIOS tables` (no Intel VBT on Macs); Bluetooth runs on ROM firmware (no `BCM.hcd`); Wi-Fi Direct unsupported; old Limine 12.9.3 at `EFI\BOOT\BOOTX64.EFI` kept (proven to boot; updating it untested with `timeout: 0`); NVMe 306 unsafe shutdowns (history), 0 media errors, 1 % used.

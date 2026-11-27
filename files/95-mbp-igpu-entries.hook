@@ -1,0 +1,14 @@
+# Keep the iGPU (EFI stub) Limine entries in sync after kernel / bootloader / initramfs updates (MacBookPro16,1 kit)
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = linux-cachyos*
+Target = linux-t2*
+Target = linux
+Target = limine*
+Target = mkinitcpio
+[Action]
+Description = Updating Intel-iGPU boot entries (MacBook kit)...
+When = PostTransaction
+Exec = /usr/local/bin/limine-igpu-entries

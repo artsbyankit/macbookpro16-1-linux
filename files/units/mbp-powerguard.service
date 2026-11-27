@@ -1,0 +1,10 @@
+[Unit]
+Description=Lower CPU power while the Radeon is busy (charger can't carry both at full power)
+After=mbp-powercap.service
+[Service]
+ExecStart=/usr/local/bin/mbp-powerguard
+Restart=always
+RestartSec=2
+ExecStopPost=/usr/local/bin/mbp-powercap
+[Install]
+WantedBy=multi-user.target

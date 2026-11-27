@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""mbp-powerguard: no battery, 91.5 W charger. Radeon can draw 50 W (cap not adjustable) + CPU 40 W bursts + ~15 W rest
+= over budget. While the Radeon draws > 12 W, CPU limits drop to 22/28 W; back to 30/40 W after 10 s below 8 W."""
+import glob, time, syslog
+R = "/sys/class/powercap/intel-rapl:0/"
+def gpu_w():
+    for h in glob.glob("/sys/class/hwmon/hwmon*"):
+        if open(h + "/name").read().strip() == "amdgpu":
+            return int(open(h + "/power1_average").read()) / 1e6
+    return 0.0
+def cap(pl1, pl2):
+    open(R + "constraint_0_power_limit_uw", "w").write(str(pl1 * 10**6))
+    open(R + "constraint_1_power_limit_uw", "w").write(str(pl2 * 10**6))
+    syslog.syslog(f"CPU cap {pl1}/{pl2} W")
+low_since, mode = time.time(), "normal"
+while True:
+    try: w = gpu_w()
+    except Exception: w = 50.0                       # can't read -> assume busy (safe side)
+    if w > 12 and mode != "gpu": cap(22, 28); mode = "gpu"
+    if w < 8:
+        if mode == "gpu" and time.time() - low_since > 10: cap(30, 40); mode = "normal"
+    else: low_since = time.time()
+    time.sleep(0.5)
