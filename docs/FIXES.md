@@ -284,3 +284,26 @@ Boot/storage, power/thermal, graphics/video, audio/network/desktop were audited 
 | GPU setup could break on a kernel update | gmux/i915/amdgpu live in the kernel | `IgnorePkg = linux-cachyos linux-cachyos-headers linux-firmware linux-firmware-*` (update deliberately, then test); LTS kernel and Mesa keep updating. Pacman hook `files/95-mbp-igpu-entries.hook` re-syncs the EFI-stub entries after kernel/Limine updates |
 
 **Left as is (explained):** Radeon can't runtime-suspend (Apple firmware gives no ATPX/_PR3; ~3 W idle); amdgpu EDID errors on its disconnected eDP (panel muxed to Intel); `Failed to find VBIOS tables` (no Intel VBT on Macs); Bluetooth runs on ROM firmware (no `BCM.hcd`); Wi-Fi Direct unsupported; old Limine 12.9.3 at `EFI\BOOT\BOOTX64.EFI` kept (proven to boot; updating it untested with `timeout: 0`); NVMe 306 unsafe shutdowns (history), 0 media errors, 1 % used.
+
+---
+
+## 16. Whole-system freeze: Intel GPU hang (after switching the screen to the iGPU)
+
+**Circumstance.** ~40 min after boot, while Firefox played YouTube, the Mac froze completely (no screen updates, no
+network ping) and needed a hard power-off.
+
+**Diagnosis** (previous boot's journal):
+```
+i915 0000:00:02.0: [drm] Resetting rcs0 for preemption time out
+i915 0000:00:02.0: [drm] *ERROR* GT0: rcs0 reset request timed out
+i915 0000:00:02.0: [drm] GPU HANG: ecode 9:1:85d7fffa, in Renderer [pid]   (Firefox's WebRender process)
+```
+The render engine hung and the **reset itself failed**, taking the system down. First hang in all logged boots; it began
+after enabling `intel_iommu=on` (t2linux recommendation) together with the iGPU driving the screen - the kernel then logs
+`VT-d active for gfx access`. IOMMU translation for gen9/9.5 Intel graphics is a long-known source of i915 hangs.
+
+**Fix.** `intel_iommu=on,igfx_off` (IOMMU stays on for everything else, e.g. the T2 devices) and `i915.enable_psr=0`
+(Panel Self Refresh on the Apple eDP panel is another frequent cause of i915 freezes; negligible power cost).
+
+**Check.** `VT-d active for gfx access` no longer in `dmesg`; `/sys/module/i915/parameters/enable_psr` = 0. If a hang
+ever repeats: `screen-gpu amd` (Radeon drives the screen again) and report the `GPU HANG` line.

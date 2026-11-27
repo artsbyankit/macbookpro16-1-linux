@@ -34,3 +34,6 @@ These are **this unit + this mic**; measure your own.
 tuned sound to X/Y, **loudness-matched** (A-weighted pink-noise estimate of the EQ's level change - the tuned set is ~3 dB
 quieter, and louder always "sounds better"). Press x/y to switch instantly, 1/2/0 to vote; results revealed at the end.
 Edit `TUNED` in the script to your own EQ values.
+
+**Owner's verdict on the test machine:** after listening, the owner preferred the original (un-EQ'd) DSP profile and
+reverted it. The measured EQ is an option, not a default - trust your ears over the graph.

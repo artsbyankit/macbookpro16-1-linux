@@ -51,6 +51,8 @@ Then made default: `files/screen-gpu intel` (it edits `default_entry`). Switch b
 - t2linux notes: black screen after resume → try `i915.enable_guc=3` (or 2). "Toggling dGPU power doesn't work"
   (vgaswitcheroo OFF) - not used here; the Radeon just idles.
 - i915 logs `Failed to find VBIOS tables (VBT)` - normal on Macs.
+- **Use `intel_iommu=on,igfx_off` and `i915.enable_psr=0`** with the Intel screen: plain `intel_iommu=on` led to a GPU
+  hang with a failed reset (whole-system freeze) - FIXES 16.
 
 ## Undo
 `screen-gpu amd` (Radeon drives the screen, iGPU still visible) or set `default_entry` back to the generated

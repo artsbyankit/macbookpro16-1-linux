@@ -14,7 +14,8 @@ kernel. Source: the [t2linux wiki](https://wiki.t2linux.org/) (follow it if anyt
 
 ## Kernel parameters
 
-t2linux recommends on every distro: `intel_iommu=on iommu=pt pm_async=off`
+t2linux recommends on every distro: `intel_iommu=on iommu=pt pm_async=off`. **If the Intel iGPU drives the screen**
+(docs/IGPU.md) use `intel_iommu=on,igfx_off` instead - see FIXES 16 (GPU hang)
 
 - **GRUB:** add to `GRUB_CMDLINE_LINUX` in `/etc/default/grub`, then `sudo grub-mkconfig -o /boot/grub/grub.cfg`
   (Ubuntu: `sudo update-grub`).
