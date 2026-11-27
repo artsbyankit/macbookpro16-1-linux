@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""mbp-fans - fan control for T2 MacBooks from REAL temperatures only.
+
+Why: the Mac's own (SMC) fan logic uses every sensor, including SSD/"Drive" proximity sensors. On a board with a damaged
+sensor (on the machine this was built on, "Drive 1" read 87-89 C while the real SSD was 36 C) the SMC keeps the fans
+loud forever. This controller looks only at the CPU package (coretemp), the AMD GPU and the NVMe SSD.
+
+Works with both SMC drivers:
+  * macsmc_hwmon (new driver, e.g. CachyOS / kernel 7.x): fanN_target, needs module param fan_control=Y
+  * applesmc     (t2linux kernels):                       fanN_manual=1 + fanN_output
+Curve (hot-climate default): <= LOW C -> minimum rpm, >= HIGH C -> maximum rpm, linear between, 5 % steps.
+Safety: any read error -> fans to maximum. On exit the SMC gets control back.
+Env: MBP_FANS_LOW (default 50), MBP_FANS_HIGH (default 82).
+'mbp-fans --test' checks the SMC really accepts fan speeds (fans go to minimum for 12 s, then maximum for 12 s)."""
+import glob, os, signal, sys, time
+
+LOW = float(os.environ.get("MBP_FANS_LOW", 50)); HIGH = float(os.environ.get("MBP_FANS_HIGH", 82))
+
+
+def hw(name):
+    for h in glob.glob("/sys/class/hwmon/hwmon*"):
+        try:
+            if open(h + "/name").read().strip() == name: return h
+        except OSError: pass
+
+
+def rd(p): return int(open(p).read())
+
+
+def wr(p, v):
+    with open(p, "w") as f: f.write(str(v))
+
+
+SMC = hw("macsmc_hwmon") or hw("applesmc")
+if not SMC: sys.exit("no Mac SMC hwmon (macsmc_hwmon / applesmc) found")
+NEW = SMC == hw("macsmc_hwmon")
+CORE, GPU, NVME = hw("coretemp"), hw("amdgpu"), hw("nvme")
+if NEW:
+    try: wr("/sys/module/macsmc_hwmon/parameters/fan_control", "Y")
+    except OSError: pass
+FANS = sorted(glob.glob(SMC + "/fan[0-9]_input"))
+LIM = {f: (rd(f.replace("input", "min")), rd(f.replace("input", "max"))) for f in FANS}
+
+
+def set_frac(frac):
+    frac = max(0.0, min(1.0, frac))
+    for f in FANS:
+        lo, hi = LIM[f]; rpm = int(lo + (hi - lo) * frac)
+        if NEW: wr(f.replace("input", "target"), rpm)
+        else:
+            wr(f.replace("input", "manual"), 1); wr(f.replace("input", "output"), rpm)
+
+
+def release(*_):
+    if not NEW:
+        for f in FANS:
+            try: wr(f.replace("input", "manual"), 0)
+            except OSError: pass
+    sys.exit(0)
+
+
+def temp():
+    t = [rd(CORE + "/temp1_input") / 1000]                       # CPU package
+    if GPU: t.append(rd(GPU + "/temp1_input") / 1000)             # GPU edge
+    if NVME: t.append(rd(NVME + "/temp1_input") / 1000 + 20)      # real SSD; +20 so a 60 C SSD counts like an 80 C CPU
+    return max(t)
+
+
+if "--test" in sys.argv:
+    inp = FANS[0]; before = rd(inp)
+    set_frac(0.0); time.sleep(12); low = rd(inp); set_frac(1.0); time.sleep(12); high = rd(inp)
+    print(f"fan before {before} rpm, asked min -> {low} rpm, asked max -> {high} rpm")
+    ok = high - low > 800
+    print("SMC ACCEPTS fan control" if ok else "SMC IGNORES fan control - leave fans automatic")
+    if not NEW:
+        for f in FANS: wr(f.replace("input", "manual"), 0)
+    sys.exit(0 if ok else 1)
+
+signal.signal(signal.SIGTERM, release); signal.signal(signal.SIGINT, release)
+last = None
+while True:
+    try: frac = (temp() - LOW) / (HIGH - LOW)
+    except Exception: frac = 1.0
+    frac = round(max(0.0, min(1.0, frac)) * 20) / 20
+    if frac != last:
+        try: set_frac(frac); last = frac
+        except OSError: pass
+    time.sleep(3)
