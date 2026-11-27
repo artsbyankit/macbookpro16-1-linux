@@ -29,7 +29,7 @@ the symptom, the measurements, the change, how it was verified, and how to undo 
 1. Get a working T2 base for your distro (kernel, Wi-Fi firmware) — **[docs/DISTROS.md](docs/DISTROS.md)**.
 2. Then:
    ```bash
-   git clone https://github.com/<you>/macbookpro16-1-linux
+   git clone https://github.com/artsbyankit/macbookpro16-1-linux
    cd macbookpro16-1-linux
    ./install.sh --dry-run --all   # see exactly what would change
    ./install.sh --all             # apply (asks for sudo once)
