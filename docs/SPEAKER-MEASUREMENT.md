@@ -10,3 +10,22 @@ The DSP's EQ was measured on one 16,1. Units differ a little; a quick measuremen
    `response.png`. Add them to the graph as `bq_peaking` builtin nodes before the convolvers.
 
 A phone mic isn't flat, so only trust broad trends (±3 dB over an octave or more).
+
+## Live method with a USB mic (used on the test machine, 27 Nov 2026)
+
+Better than a phone: the Mac records directly, so you can measure → adjust → re-measure in minutes.
+
+1. Plug in a USB mic (tested: FIFINE K669, cardioid). Place it ~10 cm in front of the keyboard, centred, front facing the
+   keyboard. Record 5 s of silence first to know the room noise (was −53 dBFS RMS).
+2. Add a flat 6-band EQ (`bq_peaking`, Gain 0) per channel between `virtualbass` and `copyL`/`copyR` in the DSP graph
+   (example: `files/graph-16_1-tuned-example.json`). Restart PipeWire once - from then on gains are changed **live**:
+   `pw-cli set-param <node-id> Props '{ params = [ "eqL4:Gain" -7.5 "eqR4:Gain" -7.5 ] }'`.
+3. `tools/measure.py 2 r1` - plays the sweep twice at 60 % volume (restores your volume afterwards), records, deconvolves,
+   gates reflections (5 ms above 600 Hz, 40 ms below) and prints 1/3-octave levels relative to 400–2500 Hz.
+   **Align the window to the impulse onset** (first sample > 10 % of max), not to the highest peak - after a treble cut
+   the peak moves and a peak-aligned window cuts off the woofers (looks like an 8 dB bass loss that isn't real).
+4. Cut peaks broadly; never boost a narrow dip (1.6 kHz here: woofer/tweeter interference at the mic, moves with position).
+
+**Result on the test machine** (≈45 s of sound per round, 4 rounds): 2.5–3.15 kHz +8 dB → +2–3; 5 kHz +6.7 → +2.9;
+spread 200 Hz–10 kHz 3.6 → 2.2 dB. EQ: 220 Hz −1 dB Q1.4 · 1 kHz −2.5 dB Q2 · 2.9 kHz −7.5 dB Q1.4 · 5.2 kHz −4 dB Q2.
+These are **this unit + this mic**; measure your own.
