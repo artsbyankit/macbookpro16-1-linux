@@ -18,7 +18,7 @@ the symptom, the measurements, the change, how it was verified, and how to undo 
 | `20-power-cap` | **Dead battery?** Caps CPU power (30 W / 40 W) so the 96 W charger never browns out — no more sudden power-offs. |
 | `30-fans` | Quiet fans driven by **real** temperatures (CPU/GPU/SSD), immune to faulty SMC sensors. Hot-climate curve. |
 | `40-power-profile` | Balanced mode that sticks: ~0.9 GHz and cool at idle, full boost when busy. |
-| `50-powerloss` | Writes data to disk within ~5 s, so a power cut loses seconds, not half a minute. |
+| `50-powerloss` | Writes data to disk within ~5 s and logs every 10 s, so a power cut loses seconds; shutdown never hangs 90 s. |
 | `60-audio-dsp` | **macOS-like speakers**: all 6 drivers, measured EQ, virtual bass, louder, no "loudness" squashing, safety limiters. |
 | `70-gpu-video` | Video decoding on the GPU (Firefox, Chromium/Brave, mpv), AV1 hidden so YouTube uses hardware VP9. |
 | `80-desktop` | Auto-brightness off, Wi-Fi power-save off, auto-updaters don't collide with you at boot. |
@@ -46,7 +46,7 @@ safety rules (never clear PROCHOT on a battery-less Mac, never play test sounds 
 ## Hardware notes
 
 Model details, sensors, what works and what doesn't: **[docs/HARDWARE.md](docs/HARDWARE.md)**.
-Optional extras: [Intel iGPU switching](docs/IGPU.md) · [measuring your own speakers](docs/SPEAKER-MEASUREMENT.md) ·
+Optional extras: [Intel iGPU drives the screen, Radeon on demand](docs/IGPU.md) (working; `tools/limine-igpu-entries.py`, `files/amd-apps`, `files/screen-gpu`) · [measuring your own speakers](docs/SPEAKER-MEASUREMENT.md) ·
 [troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Credits

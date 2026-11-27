@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Make the apps listed in ~/.config/amd-apps.list open on the AMD Radeon.
+# "amd-apps"        apply the list (safe to re-run; also run after app updates)
+# "amd-apps run X"  start any command once on the Radeon
+if [ "${1:-}" = run ]; then shift; exec switcherooctl launch -g 1 "$@"; fi
+U=~/.local/share/applications; mkdir -p "$U"
+grep -vE '^\s*(#|$)' ~/.config/amd-apps.list | while read -r d; do
+  src="$U/$d"; [ -f "$src" ] || src=$(ls /usr/share/applications/"$d" /var/lib/flatpak/exports/share/applications/"$d" 2>/dev/null | head -1)
+  [ -f "$src" ] || { echo "skip $d (not installed)"; continue; }
+  tmp=$(mktemp); sed '/^PrefersNonDefaultGPU=/d; /^X-KDE-RunOnDiscreteGpu=/d' "$src" \
+    | sed '0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nPrefersNonDefaultGPU=true\nX-KDE-RunOnDiscreteGpu=true/' > "$tmp"
+  mv "$tmp" "$U/$d"; echo "AMD: $d"
+done
+update-desktop-database "$U" 2>/dev/null; kbuildsycoca6 >/dev/null 2>&1 || true

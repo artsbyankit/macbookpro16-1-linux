@@ -1,19 +1,57 @@
-# Optional: Intel iGPU for the screen, Radeon on demand (advanced)
+# Intel iGPU for the screen, Radeon on demand
+
+**Status on the test machine (MacBookPro16,1, CachyOS, kernel 7.3, Limine 12): working, daily default since 27 Nov 2026.**
 
 macOS drives the internal display with the Intel UHD 630 and wakes the Radeon only for heavy work ("automatic graphics
-switching") — cooler and quieter. On Linux this needs two things:
+switching"). Linux can do the same once two things happen:
 
-1. **Reveal the iGPU.** Apple firmware hides it unless the booting OS says it is macOS ("apple-set-os"). Kernels booted
-   through the **EFI stub** (systemd-boot, rEFInd, GRUB with EFI handover) can do this; bootloaders that use the Linux
-   boot protocol directly (e.g. **Limine**) skip it. rEFInd can also do it with `spoof_osx_version 10.15` in `refind.conf`.
-   Check with `lspci -s 00:02.0` — the iGPU must appear there.
-2. **Make it primary.** `/etc/modprobe.d/apple-gmux.conf`: `options apple-gmux force_igd=y` (or kernel parameter
-   `apple_gmux.force_igd=1`). Verify: `glxinfo | grep "OpenGL renderer"` → Intel. Run heavy apps on the Radeon with
-   `DRI_PRIME=1 <app>`.
+1. **Reveal the iGPU.** Apple firmware hides it (no `00:02.0` in `lspci`) unless the booting OS calls Apple's `set_os`
+   protocol before the kernel starts. The **Linux kernel's EFI stub does this by itself** on dual-GPU Macs (check:
+   `strings vmlinuz | grep apple_set_os` shows the stub's error messages). So the kernel just has to be started *through
+   its EFI stub*:
+   - systemd-boot, rEFInd, GRUB (EFI handover) - already do; nothing to change.
+   - **Limine `protocol: linux` skips the stub** → iGPU stays hidden. Fix: boot the same kernel with **`protocol: efi`**
+     (Limine chainloads `vmlinuz` as an EFI program, the initramfs is passed as `initrd=` on the command line).
+     `tools/limine-igpu-entries.py` writes these entries for you.
+2. **Make it drive the screen:** kernel parameter `apple_gmux.force_igd=1` (or `/etc/modprobe.d/apple-gmux.conf`:
+   `options apple-gmux force_igd=y`). The kernel log then says `apple_gmux: Switching to IGD`.
 
-**Known issues (t2linux):** black screen after resume (try `i915.enable_guc=3`, or 2); external displays are wired to the
-Radeon; "toggling dGPU power doesn't work" (state page) even though a vgaswitcheroo `amdgpu-off.service` is documented.
-Benefit reported: idle power "from around 20 to 9 Watts".
+## How it was done (and tested without risk)
 
-**Do it safely:** add a **second boot entry** with the change and keep your normal entry as default. If the new entry
-shows a black screen, reboot and pick the old one. The kit does **not** apply this automatically.
+```bash
+sudo tools/limine-igpu-entries.py                 # adds "<OS> (EFI, AMD screen)" and "<OS> (EFI, Intel screen)"
+sudo tools/limine-igpu-entries.py --oneshot "CachyOS (EFI, AMD screen)" && sudo systemctl reboot
+```
+The **one-shot** (Boot Loader Interface variable `LoaderEntryOneShot`) boots an entry once, with no menu and no need to
+be at the keyboard. If it fails, power-cycle: the one-shot is used up and the normal default boots. Steps used:
+
+| Boot | Result |
+|---|---|
+| EFI stub, no force_igd | `00:02.0 Intel UHD Graphics 630` appears, `i915` loads, Radeon still drives the screen. Desktop fine. |
+| EFI stub + `apple_gmux.force_igd=1` | `Switching to IGD`; Intel eDP enabled, Radeon eDP disabled; brightness via `gmux_backlight` works. |
+
+Then made default: `files/screen-gpu intel` (it edits `default_entry`). Switch back any time: `screen-gpu amd`, restart.
+
+## Measured (idle, desktop, room ~30 °C)
+- Radeon idle while Intel drives the screen: **~2.6–3 W, 51 °C**; whole Mac (SMC `PSTR`) **~16.8 W**.
+- Video: Intel VA-API (`iHD`) decodes H.264, HEVC, VP9 (8/10-bit); no AV1 on either GPU → keep AV1 off in the browser.
+
+## Using the Radeon for heavy apps
+- Per app, any time: KDE right-click → **"Run using dedicated graphics card"** (needs `switcheroo-control` running).
+- Always: list `.desktop` names in `~/.config/amd-apps.list` and run **`files/amd-apps`** (adds
+  `PrefersNonDefaultGPU=true`). Re-run after app updates (the kit's weekly updater does).
+- Once from a terminal: `amd-apps run blender`, or `DRI_PRIME=1 <app>` (OpenGL and Vulkan).
+- Blender: viewport/EEVEE run on the Radeon this way. Cycles GPU render needs AMD HIP (ROCm); the 5500M (gfx1012,
+  RDNA1) is not officially supported by ROCm - expect CPU rendering unless you try it yourself.
+
+## Caveats
+- The `protocol: efi` entries are **manual**: `limine-update` keeps them, but their `cmdline` is a copy - re-run
+  `tools/limine-igpu-entries.py` after changing kernel parameters. Paths are stable across kernel updates.
+- External displays are wired to the Radeon (it wakes for them).
+- t2linux notes: black screen after resume → try `i915.enable_guc=3` (or 2). "Toggling dGPU power doesn't work"
+  (vgaswitcheroo OFF) - not used here; the Radeon just idles.
+- i915 logs `Failed to find VBIOS tables (VBT)` - normal on Macs.
+
+## Undo
+`screen-gpu amd` (Radeon drives the screen, iGPU still visible) or set `default_entry` back to the generated
+`protocol: linux` entry (iGPU hidden again), then restart.

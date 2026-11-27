@@ -179,11 +179,84 @@ hardware-decoded); Firefox made the default browser; Chromium-family flags files
 
 ## 10. Things checked and left alone
 
-- **Display, compositing:** already on the Radeon (Apple firmware hides the Intel iGPU from Linux).
-- **Intel iGPU:** possible but needs a boot-time "apple-set-os" step — see [IGPU.md](IGPU.md). Not applied by default.
+- **Intel iGPU:** now working - see fix 11.
 - **Kernel log:** two `mce: Machine Check` lines at boot right after the power cuts (the CPU reporting the abrupt
   shutdown); Wi-Fi `p2p` errors (Wi-Fi Direct unsupported, harmless); rotation-sensor / intel-lpss / ACPI messages
   (normal on Intel Macs). No missing firmware, no failed services.
 - **Sleep:** lid/suspend were set to "ignore" by the owner. t2linux warns **not** to unload the T2 modules before suspend.
 - **Removed as not applicable:** `usb_modeswitch` (3G modems), `nfs-utils`, `bind` (DNS server), `t2fanrd` (conflicts).
   Kept: Thunderbolt (bolt), Bluetooth, KDE Connect, VPN, `apple-bcm-firmware-fetcher`.
+
+---
+
+## 11. Intel iGPU hidden → revealed, and now drives the screen
+
+**Circumstance.** Owner wanted work offloaded to the GPUs and a cool, stable daily machine. `lspci` showed only the
+Radeon; `00:02.0` (Intel UHD 630) was missing.
+
+**Diagnosis.** Apple firmware shows the iGPU only if the OS calls `set_os` at boot. The kernel's EFI stub does that on
+dual-GPU Macs (`strings vmlinuz` → `Failed to set OS vendor via apple_set_os`), but **Limine's `protocol: linux` never runs
+the stub**.
+
+**Fix.** Boot the same kernel through its stub with Limine `protocol: efi` (`tools/limine-igpu-entries.py`), tested with a
+**one-shot** boot (no menu, auto-fallback), then `apple_gmux.force_igd=1` in a second one-shot, then made default.
+Heavy apps go to the Radeon (`files/amd-apps`, KDE "Run using dedicated graphics card" via `switcheroo-control`).
+Choose the screen GPU with `files/screen-gpu intel|amd`. Details and numbers: [IGPU.md](IGPU.md).
+
+**Check.** `lspci` lists both GPUs; `dmesg` → `apple_gmux: Switching to IGD`; Radeon idles at ~3 W / 51 °C;
+`DRI_PRIME=1 glxinfo -B` → radeonsi.
+
+---
+
+## 12. Boot and shutdown speed, autologin
+
+**Circumstance.** Owner wanted the Mac on and off as fast as possible, with no password at login (it is a personal
+machine at home).
+
+**Measured** (`systemd-analyze`): firmware 30.5 s + Limine 5.8 s + kernel 0.5 s + initrd 5.2 s + userspace 2.2 s = 44 s.
+
+**Fixes.**
+- Limine: `timeout: 0`, `quiet: yes`, `remember_last_entry: no` → loader **5.8 s → 0.2 s**. Menu still reachable for one
+  boot with `systemctl reboot --boot-loader-menu=10`.
+- Shutdown: `DefaultTimeoutStopSec=8s` (user 5 s) so a stuck service can't hold shutdown for 90 s (module `50-powerloss`).
+- Apple's `efi-boot-device(-data)` still pointed at a deleted macOS volume. Re-pointed to the ESP's
+  `\EFI\BOOT\BOOTX64.EFI` (full Apple-style device path). **No measurable gain** - the ~30 s firmware stage is the T2 chip
+  booting (Apple logo); Linux can't shorten it. Left in place (correct and harmless; NVRAM reset ⌘⌥PR undoes it).
+- Autologin (Plasma Login Manager): `/etc/plasmalogin.conf` → `[Autologin] User=<you> Session=plasma`. No password is
+  stored anywhere. Side effect: KDE Wallet can't auto-unlock (it needs the typed password) - apps that keep secrets
+  there (Chromium/Brave, some KDE accounts) may ask for it once. Wi-Fi saved system-wide (`psk-flags=0`) is unaffected.
+
+**Result.** 44.3 s → ~40 s total; ~10 s of that is Linux.
+
+---
+
+## 13. Shutting down by pulling the charger (no battery)
+
+**Circumstance.** With a dead battery, the owner's "shutdown" is unplugging the charger.
+
+**What depends on a battery or a clean shutdown, and what was done:**
+| Thing | Risk on a power cut | Done |
+|---|---|---|
+| File data in RAM | lost if < 30 s old | 5 s expiry (fix 6) |
+| System log | journald syncs every **5 min** by default | `SyncIntervalSec=10s` |
+| Package updates | a cut mid-update damages packages (fix 7) | updater shows "Updating - keep the charger plugged in" / "Safe to unplug" notifications |
+| Real-time clock | no battery → RTC resets to 1970 each power-on | NTP fixes it in seconds; early log lines show wrong dates (cosmetic) |
+| ext4 / ESP | journal replay / `fsck.fat` at boot | already automatic; checked clean |
+| Suspend / lid | n/a | lid & suspend set to ignore |
+| UPower critical action | battery reads 0 % "pending-charge" | on mains it does nothing |
+
+**Habit.** Close and save your own documents before unplugging; browsers restore tabs after a crash.
+
+---
+
+## 14. "Hardware Error" text after the Apple logo
+
+**Circumstance.** Every boot showed `mce: [Hardware Error]: CPU 0: Machine Check: 0 Bank 12/13: ee0000000040110a`.
+
+**Diagnosis.** Identical on every boot, including after clean restarts: `TSC 0`, `microcode 0`, address `0xff7dda00` (the
+firmware flash region below 4 GB). It is a record the Mac firmware leaves during its own start-up, not a failing CPU or
+RAM. Nothing is logged while Linux runs.
+
+**Fix.** Kernel parameter `mce=nobootlog` (don't print machine checks left over from before boot). Real errors at runtime
+are still reported. Added with the t2linux-recommended `intel_iommu=on iommu=pt pm_async=off` via
+`/etc/limine-entry-tool.d/20-t2linux.conf`.

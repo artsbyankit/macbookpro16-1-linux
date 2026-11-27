@@ -11,7 +11,7 @@ these rules. Explain each step to the person in plain language before running it
    are around. Silent measurements must first prove the output is muted (the raw hardware sink is hidden from `pactl`).
 3. **Never type, store or repeat passwords.** Let the person type sudo passwords themselves.
 4. **Don't change the bootloader or the GPU mode** (Intel iGPU) without the person's explicit OK and a fallback boot
-   entry. See docs/IGPU.md.
+   entry. Test new entries with a one-shot boot (`tools/limine-igpu-entries.py --oneshot`). See docs/IGPU.md.
 5. On a battery-less Mac, **`sync` after every change** — a power cut loses seconds-old writes.
 6. Before removing packages, show the list and get a yes.
 
@@ -43,3 +43,6 @@ these rules. Explain each step to the person in plain language before running it
 | Speakers quiet | default sink | apps on the raw node, or stock DSP gain → `60-audio-dsp` |
 | pacman "exists in filesystem" | `pacman -Qkk <pkg>` | file list damaged by a power cut → `pacman -S --overwrite '*' <pkg>` |
 | Commands fail instantly over SSH | login shell | fish: don't use `$?` — wrap in `bash -c` |
+| No `00:02.0` in `lspci` | bootloader protocol | Limine `protocol: linux` skips the EFI stub's apple_set_os → docs/IGPU.md |
+| `mce: [Hardware Error]` at every boot, same address | `TSC 0`, address ~0xff7d…. | firmware leftover → `mce=nobootlog` (FIXES 14) |
+| Log dates 1970 / "Jan 01" early in boot | `timedatectl` RTC time | no battery → RTC reset; NTP fixes it |
