@@ -3,7 +3,7 @@
 | Part | Detail | Linux status |
 |---|---|---|
 | CPU | Intel Core i7-9750H / i9-9880H / i9-9980HK (Coffee Lake, 45 W) | ✅ `intel_pstate`; RAPL power limits writable |
-| GPU | AMD Radeon Pro 5300M / 5500M (Navi 14) + hidden Intel UHD 630 | ✅ `amdgpu`; VA-API decodes H.264, HEVC, VP9 — **no AV1**. iGPU: see IGPU.md |
+| GPU | AMD Radeon Pro 5300M / 5500M (Navi 14) + hidden Intel UHD 630 | ✅ `amdgpu` drives everything (default; iGPU stays hidden); VA-API decodes H.264, HEVC, VP9 — **no AV1**. Optional iGPU: see IGPU.md |
 | Display | 16" 3072×1920 | ✅ use 200 % scaling |
 | T2 chip | keyboard, trackpad, Touch Bar, audio, camera, SSD, Touch ID | ✅ with a T2 kernel (t2bce/apple-bce); Touch ID Ubuntu/Debian only |
 | SSD | Apple AP0512/AP1024/… NVMe | ✅ |

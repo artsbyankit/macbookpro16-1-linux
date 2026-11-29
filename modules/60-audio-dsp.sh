@@ -1,4 +1,4 @@
-# DESC: Speakers like macOS - raw 6-speaker output + measured EQ (t2-apple-audio-dsp), louder, no loudness compensation
+# DESC: Speakers like macOS - raw 6-speaker output + measured EQ (t2-apple-audio-dsp), louder without squashing, virtual bass
 is_mbp161 || { warn "speaker tuning files are for MacBookPro16,1 only - skipped"; return 0; }
 grep -q AppleT2 /proc/asound/cards 2>/dev/null || { warn "no T2 audio card - install a T2 kernel first"; return 0; }
 wait_pkg_lock
@@ -17,5 +17,8 @@ m = re.search(r'\{\s*matches = \[\s*\{ alsa\.id = "t2-16_1", node\.name = "alsa_
 if m: open(p, "w").write(s.replace(m.group(0), "# 16_1 mic DSP left out: triforce-lv2 not installed"))
 PY
 ( cd "$src" && ./install-ucm.sh && bash install.sh )
+# steady T2 speaker clock: fixed 2048 quantum + bigger ALSA buffer (FIXES 17)
+run install -Dm644 "$KIT_DIR/files/audio/pipewire-60-fixed-quantum.conf" "$HOME/.config/pipewire/pipewire.conf.d/60-fixed-quantum.conf"
+run install -Dm644 "$KIT_DIR/files/audio/wireplumber-60-t2-speakers-buffer.conf" "$HOME/.config/wireplumber/wireplumber.conf.d/60-t2-speakers-buffer.conf"
 systemctl --user restart wireplumber pipewire pipewire-pulse 2>/dev/null || true
 info "Choose 'MacBook Pro T2 DSP Speakers' as output (it becomes default after a restart). Never use the 'Raw Speaker' / 'Apple Audio Device' nodes directly."

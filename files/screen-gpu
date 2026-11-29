@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Choose which GPU drives the built-in screen (takes effect at next start).
 #   screen-gpu intel   Intel drives the screen, Radeon only wakes for apps that ask (cooler, default)
-#   screen-gpu amd     Radeon drives the screen (as before)
+#   screen-gpu amd     Radeon drives the screen, Intel GPU on (for Intel video decoding)
+#   screen-gpu plain   DEFAULT: Intel GPU off, everything on the Radeon (most stable - owner 27 Nov)
 #   screen-gpu         show the current choice
 f=/boot/limine.conf
 case "${1:-}" in
   intel) e="CachyOS (EFI, Intel screen)";;
   amd)   e="CachyOS (EFI, AMD screen)";;
+  plain) e="CachyOS/linux-cachyos";;
   "") sudo grep '^default_entry' $f; exit;;
   *) sed -n 2,6p "$0"; exit 1;;
 esac
-sudo sed -i "s/^default_entry: .*/default_entry: $e/" $f && sync && echo "Next start: $e. Restart when you like."
+sudo sed -i "s|^default_entry: .*|default_entry: $e|" $f && sync && echo "Next start: $e (KDE follows automatically). Restart when you like."

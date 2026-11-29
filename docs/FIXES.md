@@ -98,7 +98,7 @@ survived a reboot.
   woofers peaked **−22 dBFS**, tweeters **−27 dBFS**. The FIR filters cut 1–3 kHz by 15–25 dB (they were measured at low
   level with lots of headroom).
 
-**Fix 2.** `files/patch-dsp-graph.py`: woofers ×17.8 (+25 dB), tweeters ×22.4 (+27 dB; tweeters measured 3 dB short),
+**Fix 2** (later toned down — see fix 17). `files/patch-dsp-graph.py`: woofers ×17.8 (+25 dB), tweeters ×22.4 (+27 dB; tweeters measured 3 dB short),
 **safety limiter added to the tweeters** (stock graph only limits woofers). Both limiters act only near full scale.
 
 **Check 2.** Same test: woofers −15.5 dBFS peak, tweeters −13.1 dBFS peak — all six channels active, balanced.
@@ -307,3 +307,47 @@ after enabling `intel_iommu=on` (t2linux recommendation) together with the iGPU 
 
 **Check.** `VT-d active for gfx access` no longer in `dmesg`; `/sys/module/i915/parameters/enable_psr` = 0. If a hang
 ever repeats: `screen-gpu amd` (Radeon drives the screen again) and report the `GPU HANG` line.
+
+---
+
+## 17. Speakers: fuzz on videos, painful at max, then more bass (29 Nov 2026)
+
+**Circumstance.** "Lack of bass." After a max-bass try: "constant noise while a video plays", "hurts the ear at max
+volume", and a crack when pausing or closing Firefox.
+
+**Diagnosis** (recorded at the hardware sink monitor, then with a USB mic — FIFINE K669 — 10–20 cm from the grille):
+- The fix-4 gains (+25 dB woofers, +27 dB tweeters) push normal content far above full scale, so both limiters were
+  squashing almost all the time → fuzz on video sound and harsh, painful highs at max. Not dropouts: `pw-top` showed 0
+  errors; idle output is digital silence, so the hiss heard when idle is the amplifier itself while the speakers are on.
+- **Pause crack.** 12 scripted start/stop cycles (`pw-play`) and ~25 real Firefox play/pause cycles: every stop goes to
+  clean silence in the signal, no burst or replayed buffer afterwards. The mic shows a short (~2 ms) click exactly at the
+  stop, quieter than a drum hit. Cause: the player (Firefox) cuts the sound instantly with no fade-out; the system can't
+  add one, because it only learns of the pause after the sound is gone. Keeping the speakers always on did not remove it,
+  and added idle hiss → reverted.
+- The stock `t2-apple-audio-dsp` graph (no gain, no bass) was tried again: clean but too quiet and thin.
+
+**Fix.** `files/patch-dsp-graph.py` now builds the "balanced" graph:
+- woofers ×7.1 (+17 dB), tweeters ×6.3 (+16 dB) — 8 and 11 dB less than fix 4; limiters release in 250 ms;
+- virtual bass (bankstown) `amt 4.6, sat 1.5/1.5, blend 0.8, 30–200 Hz` + **+3.5 dB low shelf at 120 Hz**;
+- `files/audio/pipewire-60-fixed-quantum.conf`: 48 kHz, quantum fixed at 2048 (Firefox asks for 2048, the graph used to
+  drop back to 1024 on stop — the T2 path is no longer re-clocked on every play/pause);
+- `files/audio/wireplumber-60-t2-speakers-buffer.conf`: `api.alsa.headroom` / `period-size` 1024 on the raw T2 node
+  (`alsa_output.hw_t2-16_1_0` on current UCM; older setups name it `…platform-sound.RawSpeakers`).
+Speakers still suspend when idle (default), so no idle hiss.
+
+**Check.** The patched stock graph is node-for-node identical to the one in use. PipeWire test-loads it with no errors;
+the settings survive a reboot. Owner: no fuzz, fine at max volume, bass good; a faint click on pause remains (player).
+
+**Undo.** Re-run the patcher with `--woofer-gain 17.8 --tweeter-gain 22.4` for the old loud version, or reinstall the stock
+graph from `t2-apple-audio-dsp`; delete the two `60-*.conf` files from `~/.config/pipewire` / `~/.config/wireplumber`.
+
+---
+
+## 18. Everything on the Radeon — Intel iGPU off (owner's choice, 27–29 Nov 2026)
+
+After the i915 freeze (fix 16) the owner chose the simplest, most stable setup: **the AMD Radeon drives the screen and
+does all graphics; the Intel UHD 630 stays hidden.** This is the plain `protocol: linux` boot entry, which does not call
+Apple's `set_os`, so the firmware hides the iGPU (`lspci` shows only the Radeon; `card1-eDP-1` is the panel).
+`files/screen-gpu plain` selects it (now the default); `screen-gpu intel` / `amd` still switch to the iGPU setups of
+[IGPU.md](IGPU.md). Cost: ~3 W more at idle than Intel-on-screen (the Radeon can't runtime-suspend on these Macs).
+Video decoding is done by the Radeon (VA-API: H.264, HEVC, VP9; no AV1).

@@ -19,7 +19,7 @@ the symptom, the measurements, the change, how it was verified, and how to undo 
 | `30-fans` | Quiet fans driven by **real** temperatures (CPU/GPU/SSD), immune to faulty SMC sensors. Hot-climate curve. |
 | `40-power-profile` | Balanced mode that sticks: ~0.9 GHz and cool at idle, full boost when busy. |
 | `50-powerloss` | Writes data to disk within ~5 s and logs every 10 s, so a power cut loses seconds; shutdown never hangs 90 s. |
-| `60-audio-dsp` | **macOS-like speakers**: all 6 drivers, measured EQ, virtual bass, louder, no "loudness" squashing, safety limiters. |
+| `60-audio-dsp` | **macOS-like speakers**: all 6 drivers, measured EQ, virtual bass + gentle bass shelf, louder without squashing, safety limiters, steady speaker clock. |
 | `70-gpu-video` | Video decoding on the GPU (Firefox, Chromium/Brave, mpv), AV1 hidden so YouTube uses hardware VP9. |
 | `80-desktop` | Auto-brightness off, Wi-Fi power-save off, auto-updaters don't collide with you at boot. |
 | `90-cleanup-report` | Lists packages that don't apply to this hardware. Removes nothing. |
@@ -46,7 +46,8 @@ safety rules (never clear PROCHOT on a battery-less Mac, never play test sounds 
 ## Hardware notes
 
 Model details, sensors, what works and what doesn't: **[docs/HARDWARE.md](docs/HARDWARE.md)**.
-Optional extras: [Intel iGPU drives the screen, Radeon on demand](docs/IGPU.md) (working; `tools/limine-igpu-entries.py`, `files/amd-apps`, `files/screen-gpu`) · [measuring your own speakers](docs/SPEAKER-MEASUREMENT.md) ·
+**GPU:** by default everything runs on the **AMD Radeon**; the Intel UHD 630 stays hidden (most stable — [FIXES 18](docs/FIXES.md)).
+Optional extras: [Intel iGPU drives the screen, Radeon on demand](docs/IGPU.md) (works, but see the freeze in FIXES 16; `tools/limine-igpu-entries.py`, `files/amd-apps`, `files/screen-gpu`) · [measuring your own speakers](docs/SPEAKER-MEASUREMENT.md) ·
 [troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Credits

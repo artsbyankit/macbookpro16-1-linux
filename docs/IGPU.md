@@ -1,6 +1,8 @@
 # Intel iGPU for the screen, Radeon on demand
 
-**Status on the test machine (MacBookPro16,1, CachyOS, kernel 7.3, Limine 12): working, daily default since 27 Nov 2026.**
+**Status on the test machine (MacBookPro16,1, CachyOS, kernel 7.3, Limine 12): working, but no longer the default.**
+The owner runs **everything on the AMD Radeon with the Intel iGPU hidden** (`screen-gpu plain`, the default) after the
+i915 freeze in [FIXES 16](FIXES.md) — see FIXES 18. This page stays as the how-to for the optional Intel setup.
 
 macOS drives the internal display with the Intel UHD 630 and wakes the Radeon only for heavy work ("automatic graphics
 switching"). Linux can do the same once two things happen:
@@ -30,7 +32,7 @@ be at the keyboard. If it fails, power-cycle: the one-shot is used up and the no
 | EFI stub, no force_igd | `00:02.0 Intel UHD Graphics 630` appears, `i915` loads, Radeon still drives the screen. Desktop fine. |
 | EFI stub + `apple_gmux.force_igd=1` | `Switching to IGD`; Intel eDP enabled, Radeon eDP disabled; brightness via `gmux_backlight` works. |
 
-Then made default: `files/screen-gpu intel` (it edits `default_entry`). Switch back any time: `screen-gpu amd`, restart.
+Select with `files/screen-gpu intel` (it edits `default_entry`). Back to the default: `screen-gpu plain` (Radeon only, iGPU hidden), restart.
 
 ## Measured (idle, desktop, room ~30 °C)
 - Radeon idle while Intel drives the screen: **~2.6–3 W, 51 °C**; whole Mac (SMC `PSTR`) **~16.8 W**.
